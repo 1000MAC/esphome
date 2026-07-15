@@ -1,0 +1,93 @@
+esphome:
+  name: lilygo-t5-s3
+  platformio_options:
+    upload_speed: 921600
+    monitor_speed: 115200
+    board_build.mcu: esp32s3
+    board_build.f_cpu: 240000000L
+    board_build.arduino.memory_type: qspi_opi
+    board_build.flash_size: 16MB
+    board_build.flash_mode: qio
+    board_build.flash_type: qspi
+    board_build.psram_type: opi
+    board_build.memory_type: qspi_opi
+    board_build.boot_freq: 80m
+    build_flags:
+      - "-DBOARD_HAS_PSRAM"
+      # 💡 最新環境（ESP-IDF v5）で古いRMTドライバの警告やエラーを黙らせる魔法のオプション
+      - "-Wno-attributes"
+      - "-Wno-designator-order"
+
+esp32:
+  variant: esp32s3
+  board: esp32-s3-devkitc-1
+  # 💡 バージョンは何も指定せず、最新のESPHome標準環境（3.0+）に任せます
+  framework:
+    type: arduino
+
+logger:
+  level: VERBOSE
+
+# Home Assistant連携
+api:
+
+ota:
+  - platform: esphome
+
+# Wi-Fi設定（環境に合わせて書き換えてください）
+wifi:
+  ssid: "あなたのWi-FiのSSID"
+  password: "あなたのWi-Fiのパスワード"
+  ap:
+    ssid: "LILYGO-T5-Emergency-AP"
+    password: "EmergencyPassword123"
+
+# クローンしたローカルのcomponentsフォルダを読み込む
+external_components:
+  source:
+    type: local
+    path: components/
+  components: ["t547"]
+
+binary_sensor:
+  # 1. HA側に伝えるバーチャルセンサー
+  - platform: template
+    name: "T5 E-Paper Button"
+    id: epaper_button
+
+  # 2. 本体の物理ボタン（T547の構成に合わせてGPIO21に修正）
+  - platform: gpio
+    name: "T5 Physical Button"
+    pin:
+      number: GPIO21
+      inverted: true
+    id: boot_button
+    on_press:
+      then:
+        - logger.log: "PhysButton Pressed - Triggering HA"
+        - binary_sensor.template.publish:
+            id: epaper_button
+            state: ON
+        - component.update: t5_display
+    on_release:
+      then:
+        - binary_sensor.template.publish:
+            id: epaper_button
+            state: OFF
+
+# ディスプレイ設定
+display:
+  - platform: t547
+    id: t5_display
+    update_interval: 30s
+    lambda: |-
+      // 画面全体の枠線
+      it.rectangle(20, 20, 200, 80, Color::BLACK);
+      
+      // ボタン内のテキスト
+      it.print(120, 60, id(font_buttons), Color::BLACK, TextAlign::CENTER, "HA TRIGGER");
+
+font:
+  - file: "gfonts://Roboto"
+    id: font_buttons
+    size: 24

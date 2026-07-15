@@ -1,0 +1,79 @@
+esphome:
+  name: lockctrl
+  friendly_name: LockCtrl
+
+esp32:
+  board: esp32dev
+  framework:
+    type: arduino
+
+# Enable logging
+logger:
+
+# Enable Home Assistant API
+api:
+  encryption:
+    key: "lt72yy5Nd8RKpOqmotHZ/Q72EjnebjcgzJ11/vRacLQ="
+
+ota:
+  - platform: esphome
+    password: "64fcd7d5992acdf8ac96cf77fdfaef2c"
+
+wifi:
+  ssid: "Buffalo-G-2080"
+  password: "cmxxtyxh8eatb"
+
+  # Enable fallback hotspot (captive portal) in case wifi connection fails
+  ap:
+    ssid: "Lockctrl Fallback Hotspot"
+    password: "PamZmwEv7RWh"
+
+captive_portal:
+
+# 状態監視用（JEM-Aのモニター信号）
+binary_sensor:
+  - platform: gpio
+    pin:
+      number: 33
+      inverted: false # 回路に合わせてtrue/falseを調整してください
+      mode:
+        input: true
+        pullup: true
+    name: "JEM-A State Monitor"
+    id: jema_state
+
+# 操作用（JEM-Aのコントロール信号）
+switch:
+  - platform: template
+    name: "JEM-A Switch"
+    icon: "mdi:power"
+    # 現在の状態はbinary_sensorから取得
+    lambda: |-
+      return id(jema_state).state;
+    turn_on_action:
+      - if:
+          condition:
+            binary_sensor.is_off: jema_state
+          then:
+            - script.execute: send_jema_pulse
+    turn_off_action:
+      - if:
+          condition:
+            binary_sensor.is_on: jema_state
+          then:
+            - script.execute: send_jema_pulse
+
+# パルス送出用スクリプト（GPIO32を短時間ONにする）
+script:
+  - id: send_jema_pulse
+    mode: single
+    then:
+      - output.turn_on: jema_output
+      - delay: 200ms # JEM-A標準のパルス幅（100ms〜500ms程度）
+      - output.turn_off: jema_output
+
+# 出力ピンの定義
+output:
+  - platform: gpio
+    pin: 32
+    id: jema_output
