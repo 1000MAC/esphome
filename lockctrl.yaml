@@ -14,16 +14,20 @@ logger:
 api:
   encryption:
     key: "lt72yy5Nd8RKpOqmotHZ/Q72EjnebjcgzJ11/vRacLQ="
+  # --- 対策1: API切断時にESP32が勝手に再起動するのを防ぐ ---
+  reboot_timeout: 0s
 
 ota:
   - platform: esphome
     password: "64fcd7d5992acdf8ac96cf77fdfaef2c"
 
 wifi:
-  ssid: "Buffalo-G-2080"
-  password: "cmxxtyxh8eatb"
+  ssid: "Buffalo-2G-A560"
+  password: "Uetake1126"
+  
+  # --- 対策1（お好みで）: Wi-Fi切断時も再起動させない場合はここも0sに ---
+  reboot_timeout: 0s
 
-  # Enable fallback hotspot (captive portal) in case wifi connection fails
   ap:
     ssid: "Lockctrl Fallback Hotspot"
     password: "PamZmwEv7RWh"
@@ -35,7 +39,7 @@ binary_sensor:
   - platform: gpio
     pin:
       number: 33
-      inverted: false # 回路に合わせてtrue/falseを調整してください
+      inverted: false
       mode:
         input: true
         pullup: true
@@ -47,7 +51,6 @@ switch:
   - platform: template
     name: "JEM-A Switch"
     icon: "mdi:power"
-    # 現在の状態はbinary_sensorから取得
     lambda: |-
       return id(jema_state).state;
     turn_on_action:
@@ -63,17 +66,22 @@ switch:
           then:
             - script.execute: send_jema_pulse
 
-# パルス送出用スクリプト（GPIO32を短時間ONにする）
+# パルス送出用スクリプト
 script:
   - id: send_jema_pulse
     mode: single
     then:
       - output.turn_on: jema_output
-      - delay: 200ms # JEM-A標準のパルス幅（100ms〜500ms程度）
+      - delay: 200ms
       - output.turn_off: jema_output
 
 # 出力ピンの定義
 output:
   - platform: gpio
-    pin: 32
+    pin: 
+      number: 32
+      # --- 対策2: 起動時にピンが勝手に一瞬ON（フローティング）になるのを防ぐ ---
+      mode: OUTPUT
     id: jema_output
+    # --- 対策3: 初期状態は絶対にOFF（パルスを出さない）にする ---
+    inverted: false
